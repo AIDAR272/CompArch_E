@@ -1,4 +1,10 @@
 # CHIP-8 Console (COMP 3021 Final Project)
+## TEAM E
+```
+TEAM MEMBERS :AIDAR ALISHER AIZHIGIT
+INSTUCTOR : Mohammad Imtiyaz Gulbarga
+```
+
 
 ## Run
 ```
