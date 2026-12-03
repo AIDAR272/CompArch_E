@@ -18,9 +18,9 @@ from chip8 import Chip8, WIDTH, HEIGHT
 FG_COLOR = (0, 255, 70)      # pixel ON
 BG_COLOR = (10, 10, 10)      # pixel OFF
 # --------------------------------------------------------------------
-
-SCALE = 10
-FPS = 60
+STNDR=10
+SCALE = STNDR
+FPS = 6*STNDR
 
 # physical key -> CHIP-8 key
 #   1 2 3 4        1 2 3 C
