@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Team E — CHIP-8 Retro Game Console (Web Edition)</title>
+  <style>
+    :root {
+      --bg: #071120;
+      --panel: #0f223d;
+      --border: #1e3a5f;
+      --accent: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      gap: 16px;
+    }
+    header {
+      text-align: center;
+    }
+    header h1 { margin: 0 0 4px; font-size: 1.6rem; color: #ffffff; }
+    header p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+    .console-layout {
+      display: grid;
+      grid-template-columns: auto 280px;
+      gap: 20px;
+      align-items: start;
+      max-width: 980px;
+      width: 100%;
+    }
+    @media (max-width: 860px) {
+      .console-layout { grid-template-columns: 1fr; }
+    }
+    .screen-card {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+    }
+    canvas {
+      background: #0A192F;
+      border: 2px solid #38bdf8;
+      border-radius: 4px;
+      image-rendering: pixelated;
+      width: 640px;
+      height: 320px;
+      max-width: 100%;
+    }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      width: 100%;
+    }
+    button, select, label.file-btn {
+      background: #17345b;
+      color: #ffffff;
+      border: 1px solid #2b548a;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover, label.file-btn:hover { background: #1f467a; }
+    input[type="file"] { display: none; }
+    .side-panel {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .side-panel h2 { margin: 0; font-size: 1rem; color: var(--accent); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .keypad button {
+      padding: 10px 0;
+      font-family: monospace;
+      font-size: 0.95rem;
+    }
+    .keypad button.active {
+      background: var(--accent);
+      color: #071120;
+    }
+    .regs {
+      font-family: monospace;
+      font-size: 0.82rem;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px 10px;
+      color: #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Team E — CHIP-8 Retro Game Console</h1>
+    <p>COMP 3021 Computer Architecture (Fall 2026) · Aidar Nasirov · Alisher Dzhusuev · Aizhigit Zhigitekov · Extra Opcode: <code>8XYC</code></p>
+  </header>
+
+  <div class="console-layout">
+    <div class="screen-card">
+      <canvas id="screen" width="640" height="320"></canvas>
+      <div class="controls-row">
+        <label class="file-btn">
+          Load .ch8 ROM
+          <input type="file" id="romFile" accept=".ch8,.rom,.bin">
+        </label>
+        <button id="btnPause">Pause (P)</button>
+        <button id="btnStep">Step (N)</button>
+        <button id="btnReset">Reset</button>
+        <button id="btnSound">Sound: ON</button>
+      </div>
+      <div style="font-size:0.82rem;color:var(--muted);">
+        Keyboard: <code>1234 / QWER / ASDF / ZXCV</code> · Screen: White on Dark Blue (<code>#0A192F</code>)
+      </div>
+    </div>
+
+    <div class="side-panel">
+      <div>
+        <h2>Hex Keypad</h2>
+        <div class="keypad" id="keypad"></div>
+      </div>
+      <div>
+        <h2>CPU State</h2>
+        <div class="regs" id="regs">Load a .ch8 ROM to start.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const FONTSET = [
+      0xF0,0x90,0x90,0x90,0xF0, 0x20,0x60,0x20,0x20,0x70,
+      0xF0,0x10,0xF0,0x80,0xF0, 0xF0,0x10,0xF0,0x10,0xF0,
+      0x90,0x90,0xF0,0x10,0x10, 0xF0,0x80,0xF0,0x10,0xF0,
+      0xF0,0x80,0xF0,0x90,0xF0, 0xF0,0x10,0x20,0x40,0x40,
+      0xF0,0x90,0xF0,0x90,0xF0, 0xF0,0x90,0xF0,0x10,0xF0,
+      0xF0,0x90,0xF0,0x90,0x90, 0xE0,0x90,0xE0,0x90,0xE0,
+      0xF0,0x80,0x80,0x80,0xF0, 0xE0,0x90,0x90,0x90,0xE0,
+      0xF0,0x80,0xF0,0x80,0xF0, 0xF0,0x80,0xF0,0x80,0x80
+    ];
+
+    function reverseBits8(v) {
+      let r = 0;
+      for (let i = 0; i < 8; i++) { r = (r << 1) | (v & 1); v >>= 1; }
+      return r & 0xFF;
+    }
+
+    class Chip8 {
+      constructor() {
+        this.rom = null;
+        this.reset();
+      }
+      reset() {
+        this.mem = new Uint8Array(4096);
+        this.V = new Uint8Array(16);
+        this.I = 0;
+        this.PC = 0x200;
+        this.stack = [];
+        this.dt = 0;
+        this.st = 0;
+        this.display = new Uint8Array(64 * 32);
+        this.keys = new Uint8Array(16);
+        this.waitKey = -1;
+        this.lastOp = 0;
+        for (let i = 0; i < FONTSET.length; i++) this.mem[0x050 + i] = FONTSET[i];
+        if (this.rom) this.mem.set(this.rom, 0x200);
+      }
+      load(bytes) {
+        this.rom = new Uint8Array(bytes);
+        this.reset();
+      }
+      step() {
+        if (this.waitKey >= 0) return;
+        const op = (this.mem[this.PC] << 8) | this.mem[this.PC + 1];
+        this.lastOp = op;
+        this.PC = (this.PC + 2) & 0xFFF;
+        const hi = (op & 0xF000) >> 12;
+        const x = (op & 0x0F00) >> 8;
+        const y = (op & 0x00F0) >> 4;
+        const n = op & 0x000F;
+        const nn = op & 0x00FF;
+        const nnn = op & 0x0FFF;
+
+        if (op === 0x00E0) this.display.fill(0);
+        else if (op === 0x00EE) this.PC = this.stack.pop() ?? 0x200;
+        else if (hi === 0x1) this.PC = nnn;
+        else if (hi === 0x2) { this.stack.push(this.PC); this.PC = nnn; }
+        else if (hi === 0x3) { if (this.V[x] === nn) this.PC = (this.PC + 2) & 0xFFF; }
+        else if (hi === 0x4) { if (this.V[x] !== nn) this.PC = (this.PC + 2) & 0xFFF; }
+        else if (hi === 0x5 && n === 0) { if (this.V[x] === this.V[y]) this.PC = (this.PC + 2) & 0xFFF; }
+        else if (hi === 0x6) this.V[x] = nn;
+        else if (hi === 0x7) this.V[x] = (this.V[x] + nn) & 0xFF;
+        else if (hi === 0x8) {
+          if (n === 0x0) this.V[x] = this.V[y];
+          else if (n === 0x1) { this.V[x] |= this.V[y]; this.V[15] = 0; }
+          else if (n === 0x2) { this.V[x] &= this.V[y]; this.V[15] = 0; }
+          else if (n === 0x3) { this.V[x] ^= this.V[y]; this.V[15] = 0; }
+          else if (n === 0x4) { const s = this.V[x] + this.V[y]; this.V[x] = s & 0xFF; this.V[15] = s > 255 ? 1 : 0; }
+          else if (n === 0x5) { const nb = this.V[x] >= this.V[y] ? 1 : 0; this.V[x] = (this.V[x] - this.V[y]) & 0xFF; this.V[15] = nb; }
+          else if (n === 0x6) { const b = this.V[y] & 1; this.V[x] = (this.V[y] >> 1) & 0xFF; this.V[15] = b; }
+          else if (n === 0x7) { const nb = this.V[y] >= this.V[x] ? 1 : 0; this.V[x] = (this.V[y] - this.V[x]) & 0xFF; this.V[15] = nb; }
+          else if (n === 0xC) this.V[x] = reverseBits8(this.V[y]); // Team E Extra Instruction
+          else if (n === 0xE) { const b = (this.V[y] >> 7) & 1; this.V[x] = (this.V[y] << 1) & 0xFF; this.V[15] = b; }
+        }
+        else if (hi === 0x9 && n === 0) { if (this.V[x] !== this.V[y]) this.PC = (this.PC + 2) & 0xFFF; }
+        else if (hi === 0xA) this.I = nnn;
+        else if (hi === 0xB) this.PC = (nnn + this.V[0]) & 0xFFF;
+        else if (hi === 0xC) this.V[x] = Math.floor(Math.random() * 256) & nn;
+        else if (hi === 0xD) {
+          const sx = this.V[x] % 64, sy = this.V[y] % 32;
+          this.V[15] = 0;
+          for (let r = 0; r < n; r++) {
+            const py = sy + r; if (py >= 32) break;
+            const b = this.mem[(this.I + r) & 0xFFF];
+            for (let c = 0; c < 8; c++) {
+              const px = sx + c; if (px >= 64) break;
+              if (b & (0x80 >> c)) {
+                const idx = py * 64 + px;
+                if (this.display[idx]) this.V[15] = 1;
+                this.display[idx] ^= 1;
+              }
+            }
+          }
+        }
+        else if (hi === 0xE) {
+          const k = this.V[x] & 0xF;
+          if (nn === 0x9E && this.keys[k]) this.PC = (this.PC + 2) & 0xFFF;
+          if (nn === 0xA1 && !this.keys[k]) this.PC = (this.PC + 2) & 0xFFF;
+        }
+        else if (hi === 0xF) {
+          if (nn === 0x07) this.V[x] = this.dt;
+          else if (nn === 0x0A) {
+            const k = this.keys.findIndex(v => v === 1);
+            if (k >= 0) this.V[x] = k; else this.waitKey = x;
+          }
+          else if (nn === 0x15) this.dt = this.V[x];
+          else if (nn === 0x18) this.st = this.V[x];
+          else if (nn === 0x1E) this.I = (this.I + this.V[x]) & 0xFFF;
+          else if (nn === 0x29) this.I = (0x050 + (this.V[x] & 0xF) * 5) & 0xFFF;
+          else if (nn === 0x33) {
+            this.mem[this.I & 0xFFF] = Math.floor(this.V[x] / 100);
+            this.mem[(this.I + 1) & 0xFFF] = Math.floor(this.V[x] / 10) % 10;
+            this.mem[(this.I + 2) & 0xFFF] = this.V[x] % 10;
+          }
+          else if (nn === 0x55) { for (let i = 0; i <= x; i++) this.mem[(this.I + i) & 0xFFF] = this.V[i]; }
+          else if (nn === 0x65) { for (let i = 0; i <= x; i++) this.V[i] = this.mem[(this.I + i) & 0xFFF]; }
+        }
+      }
+      tickTimers() {
+        if (this.dt > 0) this.dt--;
+        if (this.st > 0) this.st--;
+      }
+    }
+
+    const cpu = new Chip8();
+    let paused = false;
+    let soundOn = true;
+    const canvas = document.getElementById("screen");
+    const ctx = canvas.getContext("2d");
+
+    const KEY_ORDER = [1,2,3,12, 4,5,6,13, 7,8,9,14, 10,0,11,15];
+    const KEY_MAP = {
+      '1':1,'2':2,'3':3,'4':12,
+      'q':4,'w':5,'e':6,'r':13,
+      'a':7,'s':8,'d':9,'f':14,
+      'z':10,'x':0,'c':11,'v':15
+    };
+
+    const kpEl = document.getElementById("keypad");
+    KEY_ORDER.forEach(k => {
+      const btn = document.createElement("button");
+      btn.textContent = k.toString(16).toUpperCase();
+      btn.dataset.key = k;
+      btn.onmousedown = () => setKey(k, 1);
+      btn.onmouseup = () => setKey(k, 0);
+      btn.onmouseleave = () => setKey(k, 0);
+      kpEl.appendChild(btn);
+    });
+
+    function setKey(k, val) {
+      cpu.keys[k] = val;
+      if (val && cpu.waitKey >= 0) { cpu.V[cpu.waitKey] = k; cpu.waitKey = -1; }
+      const btn = kpEl.querySelector(`button[data-key="${k}"]`);
+      if (btn) btn.classList.toggle("active", !!val);
+    }
+
+    window.addEventListener("keydown", e => {
+      const k = e.key.toLowerCase();
+      if (k === 'p') { paused = !paused; document.getElementById("btnPause").textContent = paused ? "Resume (P)" : "Pause (P)"; return; }
+      if (k === 'n' && paused) { cpu.step(); render(); return; }
+      if (k in KEY_MAP) setKey(KEY_MAP[k], 1);
+    });
+    window.addEventListener("keyup", e => {
+      const k = e.key.toLowerCase();
+      if (k in KEY_MAP) setKey(KEY_MAP[k], 0);
+    });
+
+    document.getElementById("romFile").addEventListener("change", async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      cpu.load(buf);
+      paused = false;
+    });
+    document.getElementById("btnPause").onclick = () => {
+      paused = !paused;
+      document.getElementById("btnPause").textContent = paused ? "Resume (P)" : "Pause (P)";
+    };
+    document.getElementById("btnStep").onclick = () => { if (paused) { cpu.step(); render(); } };
+    document.getElementById("btnReset").onclick = () => { cpu.reset(); render(); };
+    document.getElementById("btnSound").onclick = () => {
+      soundOn = !soundOn;
+      document.getElementById("btnSound").textContent = soundOn ? "Sound: ON" : "Sound: OFF";
+    };
+
+    function render() {
+      ctx.fillStyle = "#0A192F";
+      ctx.fillRect(0, 0, 640, 320);
+      ctx.fillStyle = "#FFFFFF";
+      for (let y = 0; y < 32; y++) {
+        for (let x = 0; x < 64; x++) {
+          if (cpu.display[y * 64 + x]) ctx.fillRect(x * 10, y * 10, 10, 10);
+        }
+      }
+      const regs = document.getElementById("regs");
+      let html = `<div>PC: 0x${cpu.PC.toString(16).padStart(3,'0').toUpperCase()}</div><div>OP: 0x${cpu.lastOp.toString(16).padStart(4,'0').toUpperCase()}</div>`;
+      html += `<div>I: 0x${cpu.I.toString(16).padStart(3,'0').toUpperCase()}</div><div>DT/ST: ${cpu.dt}/${cpu.st}</div>`;
+      for (let i = 0; i < 16; i++) {
+        html += `<div>V${i.toString(16).toUpperCase()}: 0x${cpu.V[i].toString(16).padStart(2,'0').toUpperCase()}</div>`;
+      }
+      regs.innerHTML = html;
+    }
+
+    function frame() {
+      if (!paused && cpu.rom) {
+        for (let i = 0; i < 12; i++) cpu.step();
+        cpu.tickTimers();
+      }
+      render();
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
